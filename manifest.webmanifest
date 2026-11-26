@@ -1,0 +1,30 @@
+{
+ "name": "Contrôle Resto – Groupe ARDAH",
+ "short_name": "Contrôle Resto",
+ "description": "Contrôles et rapports des restaurants du Groupe ARDAH",
+ "lang": "fr",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#06214C",
+ "theme_color": "#06214C",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-mask-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+Contrôles ARDAH - application à installer sur le téléphone
+
+1. Mettre tous ces fichiers sur un hébergement web en https (exemple : controles.groupeardah.com, ou Netlify Drop : app.netlify.com/drop, glisser le dossier depuis un ordinateur).
+2. Ouvrir l'adresse sur le téléphone :
+   - iPhone (Safari) : bouton Partager > « Sur l'écran d'accueil ».
+   - Android (Chrome) : menu ⋮ > « Installer l'application » ou « Ajouter à l'écran d'accueil ».
+3. L'icône Groupe ARDAH apparaît. L'application s'ouvre en plein écran et fonctionne même sans réseau.
+4. À la fin d'un contrôle, « Générer le rapport PDF » ouvre le partage du téléphone (WhatsApp, mail, Drive...).
+
+Les brouillons et l'historique sont gardés sur chaque téléphone.
