@@ -119,6 +119,8 @@ h1,h2,.cta,.bn{font-family:Montserrat,system-ui,sans-serif}
 .intro{background:light-dark(#EEF4FF,#14233F);border-left:4px solid var(--ba,#D4A54A);padding:12px 14px;border-radius:10px;margin:12px 0;font-size:14.5px;font-weight:600;line-height:1.45}
 .stile{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;align-self:start;line-height:1.25}
 .stile span{min-height:2.5em;display:flex;align-items:flex-start;justify-content:center}
+.ready{background:light-dark(#E8F6EC,#123322);border:1.5px solid var(--g);border-radius:14px;padding:14px;margin:0 0 16px;display:flex;flex-direction:column;gap:8px}.ready small{color:var(--mut)}.ready p{margin:2px 0}.cta.alt{background:var(--navy,#06214C);color:#fff}
+td.act{white-space:nowrap}td.act .chip{margin-right:6px}.ib.del.arm{width:auto;padding:0 10px;background:var(--red);color:#fff;font-weight:700}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head><body>
@@ -559,12 +561,15 @@ const ICON={
 
 /* ---------- storage (IndexedDB, safe) ---------- */
 let idb=null;
-function openIDB(){return new Promise(r=>{try{const q=indexedDB.open('ardah-controles',1);q.onupgradeneeded=()=>{const d=q.result;d.createObjectStore('drafts',{keyPath:'id'});d.createObjectStore('done',{keyPath:'id'})};q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}})}
+function openIDB(){return new Promise(r=>{try{const q=indexedDB.open('ardah-controles',2);q.onupgradeneeded=()=>{const d=q.result;for(const n of ['drafts','done','arch'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}})}
 function tx(store,mode,fn){return new Promise(r=>{if(!idb)return r(null);try{const t=idb.transaction(store,mode);const s=t.objectStore(store);const q=fn(s);t.oncomplete=()=>r(q&&q.result);t.onerror=()=>r(null)}catch(e){r(null)}})}
 const put=(st,o)=>tx(st,'readwrite',s=>s.put(o));
 const del=(st,id)=>tx(st,'readwrite',s=>s.delete(id));
 const all=st=>tx(st,'readonly',s=>s.getAll()).then(x=>x||[]);
-const memDrafts={};
+const memDrafts={};let READY=null;
+const getOne=(st,id)=>tx(st,'readonly',s=>s.get(id));
+function stripPh(a){const o=JSON.parse(JSON.stringify(a));for(const k in o.ans){if(o.ans[k])delete o.ans[k].ph}o.sig=null;return o}
+async function shareFile(f){const file=new File([f.blob],f.name,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return true}const a=document.createElement('a');a.href=URL.createObjectURL(f.blob);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1500);return false}
 
 /* ---------- state ---------- */
 let A=null;          // current audit
@@ -615,7 +620,7 @@ function top(title,back){return`<header class="bar">${back?`<button class="ib" d
 async function vHome(){theme(null);
  const drafts=Object.values(Object.assign({},...(await all('drafts')).map(d=>({[d.id]:d})),memDrafts)).sort((a,b)=>b.upd-a.upd);
  app.innerHTML=`<section class="hero"><div class="logo-xl">${LOGO}</div><div><p class="k">Groupe ARDAH</p><h1>Contrôles restaurants</h1><p class="lead">Coche, photographie, signe. Le rapport PDF se fait tout seul.</p></div></section>
- <div class="wrap">
+ <div class="wrap">${READY?`<div class="ready"><b>✅ Contrôle terminé</b><small>${esc(READY.label)}</small>${READY.files?`<p>Envoie les PDF (WhatsApp, mail…) :</p><button class="cta sm" data-share="0">Partager le rapport</button><button class="cta sm alt" data-share="1">Partager le plan d'action</button>`:'<p>Le rapport et le plan d\'action sont enregistrés.</p>'}<button class="lnk" data-readyx="1">Fermer</button><p class="msg" id="rmsg"></p></div>`:''}
  <button class="cta" data-go="nouveau">Nouveau contrôle</button>
  <h2>Nos enseignes</h2><div class="strip">${RESTOS.map(g=>`<button class="stile" data-quick="${g.k}" aria-label="Nouveau contrôle ${esc(g.b)}">${tileImg(g,'st')}<span>${esc(g.b)}</span></button>`).join('')}</div>
  ${drafts.length?`<h2>En cours</h2>${drafts.map(d=>{const s=score(d);return`<div class="row"><button class="card draft" data-open="${esc(d.id)}">${tileImg(brandOf(d.resto))}<span class="grow"><b>${esc(d.resto.b)} – ${esc(d.resto.n)}</b><small>${esc(listOf(d.list).nom)} · ${esc(d.ctrl)} · ${fmtD(d.date)} · ${s.done}/${s.total} points</small></span>${ICON.chev}</button><button class="ib del" data-deld="${esc(d.id)}" aria-label="Supprimer le brouillon">${ICON.x}</button></div>`}).join('')}`:''}
@@ -699,7 +704,7 @@ async function vHist(){theme(null);
  ${sharedState==='wait'?'<p class="src">Chargement de l\'historique partagé…</p>':sharedState==='off'?'<p class="src">Historique partagé indisponible ici : seuls les rapports faits sur cet appareil s\'affichent.</p>':sharedState==='slow'?'<p class="src">L\'historique partagé ne répond pas encore.</p>':''}
  ${vis.length?`<h3 class="vh">Visites (plusieurs audits le même jour)</h3>${vis.map(v=>`<div class="visit"><div class="vrow"><span>${RESTOS.some(g=>g.b===v.brand)?tileImg(brandOf({b:v.brand}),'cimg'):''}<b>${esc(v.brand)} – ${esc(v.resto)}</b><br><small>${fmtD(v.date)} · ${v.au.length} audits · ${v.nc} NC${v.maj?' dont '+v.maj+' majeure(s)':''}</small></span><span class="pill b-${band(v.pct)}">${v.pct==null?'–':v.pct+' %'}</span></div><ul>${v.au.map(a=>`<li>${esc(a.type)} : <b>${a.pct==null?'–':esc(a.pct)+' %'}</b></li>`).join('')}</ul><button class="cta sm" data-visit="${esc(v.k)}">Synthèse de la visite (PDF)</button></div>`).join('')}<h3 class="vh">Tous les rapports</h3>`:''}
  <p class="msg" id="msg" role="status"></p>
- ${shown.length?`<table class="hist stack"><thead><tr><th>Date</th><th>Restaurant</th><th>Contrôle</th><th>Contrôleur</th><th>Score</th><th>NC</th></tr></thead><tbody>${shown.map(r=>`<tr><td>${fmtD(r.date)}</td><td>${RESTOS.some(g=>g.b===r.brand)?tileImg(brandOf({b:r.brand}),'cimg'):''}${esc(r.brand)} – ${esc(r.resto)}</td><td>${esc(r.type)}</td><td>${esc(r.ctrl)}</td><td><span class="pill b-${band(r.pct)}">${r.pct==null?'–':esc(r.pct)+' %'}</span></td><td>${esc(r.nc)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Aucun rapport pour l\'instant. Les contrôles terminés apparaîtront ici.</p>'}
+ ${shown.length?`<table class="hist stack"><thead><tr><th>Date</th><th>Restaurant</th><th>Contrôle</th><th>Contrôleur</th><th>Score</th><th>NC</th><th></th></tr></thead><tbody>${shown.map(r=>`<tr><td>${fmtD(r.date)}</td><td>${RESTOS.some(g=>g.b===r.brand)?tileImg(brandOf({b:r.brand}),'cimg'):''}${esc(r.brand)} – ${esc(r.resto)}</td><td>${esc(r.type)}</td><td>${esc(r.ctrl)}</td><td><span class="pill b-${band(r.pct)}">${r.pct==null?'–':esc(r.pct)+' %'}</span></td><td>${esc(r.nc)}</td><td class="act"><button class="chip" data-reopen="${esc(r.id)}">Ouvrir</button><button class="ib del" data-delh="${esc(r.id)}" aria-label="Supprimer ce rapport">${ICON.x}</button></td></tr>`).join('')}</tbody></table>`:'<p class="empty">Aucun rapport pour l\'instant. Les contrôles terminés apparaîtront ici.</p>'}
  </div>`}
 
 /* ---------- photos ---------- */
@@ -716,6 +721,10 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button,a[data-j
  if(d.reset){location.replace('#nouveau-'+(d.reset==='brand'?1:d.reset==='resto'?2:3));return}
  if(d.stepback){const n=+d.stepback;if(history.state&&history.state.app)history.back();else if(n>1)location.replace('#nouveau-'+(n-1));else go('home');scrollTo(0,0);return}
  if(d.auditback!==undefined){sel={brand:A.resto.k,resto:A.resto,ctrl:A.ctrl};location.replace('#nouveau-4');scrollTo(0,0);return}
+ if(d.share!==undefined&&READY&&READY.files){const f=READY.files[+d.share];try{const sh=await shareFile(f);$('#rmsg').textContent=sh?'':'PDF téléchargé : envoie-le depuis tes fichiers.'}catch(err){$('#rmsg').textContent=err&&err.name==='AbortError'?'Partage annulé.':'Partage impossible ici : le PDF va être téléchargé.';if(!(err&&err.name==='AbortError')){const a=document.createElement('a');a.href=URL.createObjectURL(f.blob);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1500)}}return}
+ if(d.readyx){READY=null;vHome();return}
+ if(d.reopen){let a=await getOne('arch',d.reopen);if(!a){const r=shared.find(x=>x.id===d.reopen);if(r&&r.full)a=JSON.parse(JSON.stringify(r.full))}if(!a){toast('Ce rapport a été fait avec une ancienne version : son détail n\'est pas disponible.');return}A=a;memDrafts[A.id]=A;save();go('audit');scrollTo(0,0);return}
+ if(d.delh){if(b.dataset.armed){await del('done',d.delh);await del('arch',d.delh);shared=shared.filter(x=>x.id!==d.delh);if(dbNS){try{await dbNS.collection('audits').doc(d.delh).delete()}catch(_){}}toast('Rapport supprimé de l\'historique.');vHist()}else{b.dataset.armed=1;b.classList.add('arm');b.textContent='Confirmer';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.classList.remove('arm');b.innerHTML=ICON.x}},3000)}return}
  if(d.open){const all_=await all('drafts');A=memDrafts[d.open]||all_.find(x=>x.id===d.open);go('audit');return}
  if(d.deld){if(b.dataset.armed){delete memDrafts[d.deld];await del('drafts',d.deld);vHome()}else{b.dataset.armed=1;b.classList.add('arm');b.setAttribute('aria-label','Toucher encore pour supprimer');setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.classList.remove('arm')}},2500)}return}
  if(d.hf!==undefined){sel.hf=d.hf;vHist();return}
@@ -890,7 +899,7 @@ async function buildVisit(v){
 async function makeVisit(btn,key){const msg=$('#msg');if(!window.jspdf){msg.textContent="Le module PDF n'a pas pu se charger.";return}
  const v=visits(await allDone()).find(x=>x.k===key);if(!v)return;btn.disabled=true;msg.textContent='Création de la synthèse…';
  try{const name=('Synthèse visite - '+v.brand+' '+v.resto+' - '+fmtD(v.date).replace(/\//g,'-')).replace(/'/g,'’').replace(/[\\/:*?"<>|]/g,'')+'.pdf';const blob=(await buildVisit(v)).output('blob');
-  if(STANDALONE){const f=new File([blob],name,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name})}catch(_){}}else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}msg.textContent='Synthèse prête.'}
+  if(STANDALONE){const f=new File([blob],name,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name})}catch(_){}}else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1500)}msg.textContent='Synthèse prête.'}
   else if(dl){await dl.save({filename:name,data:blob});msg.textContent='Synthèse enregistrée.'}else msg.textContent='Téléchargement indisponible dans cette vue.'}
  catch(e){console.error(e);msg.textContent='Erreur pendant la création de la synthèse.'}btn.disabled=false}
 
@@ -901,18 +910,13 @@ async function makeBoth(btn){const msg=$('#msg');
   const r=(await buildPDF()).output('blob'),p=(await buildPlan()).output('blob');
   const files=[{name:'Rapport '+base+'.pdf',blob:r},{name:'Plan d’action '+base+'.pdf',blob:p}];
   const sum={id:A.id,date:A.date,brand:A.resto.b,resto:A.resto.n,type:L.court,ctrl:A.ctrl,pct:s.pct,nc:s.nc,maj:s.maj,got:s.got,max:s.max,next:A.next||'',parts:ranked(L,s).map(p=>({n:p.n,got:p.got,max:p.max,nc:p.nc,pct:p.pct}))};
-  await put('done',sum);if(dbNS){try{await dbNS.collection('audits').doc(A.id).set(sum)}catch(_){}}
-  const finish=async()=>{delete memDrafts[A.id];await del('drafts',A.id)};
-  if(STANDALONE){const fl=files.map(f=>new File([f.blob],f.name,{type:'application/pdf'}));
-   try{if(navigator.canShare&&navigator.canShare({files:fl})){await navigator.share({files:fl,title:'Contrôle '+A.resto.b+' '+A.resto.n});msg.textContent='Rapport et plan d\'action prêts et partagés.'}
-    else{for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f.blob);a.download=f.name;document.body.appendChild(a);a.click();a.remove();await new Promise(z=>setTimeout(z,600))}msg.textContent='Rapport et plan d\'action téléchargés.'}
-    await finish()}
-   catch(err){msg.textContent=err&&err.name==='AbortError'?'Partage annulé. Touche à nouveau le bouton pour réessayer.':'Les PDF n\'ont pas pu être partagés.'}
-   btn.disabled=false;return}
+  await put('done',sum);await put('arch',JSON.parse(JSON.stringify(A)));if(dbNS){try{await dbNS.collection('audits').doc(A.id).set({...sum,full:stripPh(A)})}catch(_){try{await dbNS.collection('audits').doc(A.id).set(sum)}catch(__){}}}
+  const finish=async()=>{delete memDrafts[A.id];await del('drafts',A.id);try{localStorage.removeItem('ardah-cur')}catch(_){}const lab=A.resto.b+' – '+A.resto.n+' · '+L.nom;A=null;sel={};return lab};
+  if(STANDALONE){const lab=await finish();READY={label:lab,files};location.hash='';render();scrollTo(0,0);return}
   if(!dl){msg.textContent='PDF prêts, mais le téléchargement n\'est pas disponible dans cette vue.';btn.disabled=false;return}
   let ok=0;for(const f of files){try{await dl.save({filename:f.name,data:f.blob});ok++}catch(err){if(err&&err.code==='rate_limited'){await new Promise(z=>setTimeout(z,1500));try{await dl.save({filename:f.name,data:f.blob});ok++}catch(_){}}}}
   msg.textContent=ok===2?'Rapport et plan d\'action enregistrés. Tu peux les envoyer au manager.':ok===1?'Un seul PDF a été enregistré. Touche à nouveau le bouton pour l\'autre.':'Les PDF n\'ont pas été enregistrés. Touche à nouveau le bouton.';
-  if(ok===2)await finish()
+  if(ok===2){const lab=await finish();READY={label:lab,files:null,saved:true};location.hash='';render();scrollTo(0,0);return}
  }catch(err){msg.textContent='Erreur pendant la création des PDF.';console.error(err)}
  btn.disabled=false}
 
@@ -927,7 +931,7 @@ async function makePDF(btn,kind){const msg=$('#msg');const P=kind==='plan';
   if(dbNS){try{await dbNS.collection('audits').doc(A.id).set(sum)}catch(_){}}
   if(STANDALONE){const file=new File([blob],name,{type:'application/pdf'});
    try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});msg.textContent=(P?'Plan d\'action':'Rapport')+' prêt et partagé.'}
-    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();msg.textContent=(P?'Plan d\'action':'Rapport')+' téléchargé.'}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1500);msg.textContent=(P?'Plan d\'action':'Rapport')+' téléchargé.'}
     A.made=Object.assign(A.made||{},{[kind]:1});save();if(A.made.rapport&&A.made.plan){delete memDrafts[A.id];await del('drafts',A.id)}}
    catch(err){msg.textContent=err&&err.name==='AbortError'?'Partage annulé. Touche à nouveau le bouton pour réessayer.':'Le rapport n\'a pas pu être partagé.'}
    btn.disabled=false;return}
